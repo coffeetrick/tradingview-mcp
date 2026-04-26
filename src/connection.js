@@ -8,8 +8,11 @@ let targetInfo = null;
 // `tv_launch` passes `--remote-debugging-port=9222` to TV's Electron binary.
 // Single source of truth: re-imported from src/core/tab.js (and anywhere else
 // that needs to talk to the CDP HTTP endpoint directly).
-export const CDP_HOST = 'localhost';
-export const CDP_PORT = 9222;
+//
+// Defaults env-aware (PR #108): '127.0.0.1' instead of 'localhost' to fix Mac
+// DNS-resolution edge case. Windows behaviour unchanged (127.0.0.1 == localhost).
+export const CDP_HOST = process.env.TV_CDP_HOST || '127.0.0.1';
+export const CDP_PORT = Number(process.env.TV_CDP_PORT) || 9222;
 const MAX_RETRIES = 5;
 const BASE_DELAY = 500;
 
@@ -96,10 +99,12 @@ export async function connect() {
       targetInfo = target;
       client = await CDP({ host: CDP_HOST, port: CDP_PORT, target: target.id });
 
-      // Enable required domains
-      await client.Runtime.enable();
-      await client.Page.enable();
-      await client.DOM.enable();
+      // Note: Runtime.enable(), Page.enable(), DOM.enable() are skipped (PR #108).
+      // TradingView Electron 38 doesn't respond to CDP enable() calls, but the
+      // underlying methods (Runtime.evaluate, Page.captureScreenshot, etc.) work
+      // fine without explicit enabling. Verified via raw WebSocket testing on
+      // TradingView Desktop 3.1.0. If Page.captureScreenshot fails, re-enable
+      // Page.enable() only.
 
       return client;
     } catch (err) {
@@ -115,9 +120,14 @@ async function findChartTarget() {
   const resp = await fetch(`http://${CDP_HOST}:${CDP_PORT}/json/list`);
   const targets = await resp.json();
   // Prefer targets with tradingview.com/chart in the URL
-  return targets.find(t => t.type === 'page' && /tradingview\.com\/chart/i.test(t.url))
-    || targets.find(t => t.type === 'page' && /tradingview/i.test(t.url))
-    || null;
+  const chartTarget = targets.find(t => t.type === 'page' && /tradingview\.com\/chart/i.test(t.url));
+  if (chartTarget) return chartTarget;
+  // Fallback: any tradingview.com page (symbol page etc.)
+  const webTarget = targets.find(t => t.type === 'page' && /tradingview\.com/i.test(t.url));
+  if (webTarget) return webTarget;
+  // Last resort: the main TradingView app window (file:// with /window/)
+  // This covers TradingView Desktop on Mac where the chart lives in an internal webview
+  return targets.find(t => t.type === 'page' && /\/app\.asar\/app\/window\/index\.html/i.test(t.url)) || null;
 }
 
 export async function getTargetInfo() {
@@ -155,6 +165,25 @@ export async function disconnect() {
     targetInfo = null;
   }
 }
+
+export async function connectToTarget(targetId) {
+  await disconnect();
+  let lastError;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    try {
+      client = await CDP({ host: CDP_HOST, port: CDP_PORT, target: targetId });
+      // Skip Runtime.enable / Page.enable / DOM.enable (PR #108, see connect()).
+      targetInfo = { id: targetId };
+      return client;
+    } catch (err) {
+      lastError = err;
+      const delay = Math.min(BASE_DELAY * Math.pow(2, attempt), 30000);
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+  throw new Error(`CDP connect to target ${targetId} failed after ${MAX_RETRIES} attempts: ${lastError?.message}`);
+}
+
 
 // --- Direct API path helpers ---
 // Each returns the STRING expression path after verifying it exists.
