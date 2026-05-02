@@ -12,15 +12,19 @@ timeout /t 2 /nobreak >nul
 REM Auto-detect TradingView install location
 set "TV_EXE="
 
-REM Check common install locations
+REM Check common install locations (standalone exe)
 if exist "%LOCALAPPDATA%\TradingView\TradingView.exe" set "TV_EXE=%LOCALAPPDATA%\TradingView\TradingView.exe"
 if exist "%PROGRAMFILES%\TradingView\TradingView.exe" set "TV_EXE=%PROGRAMFILES%\TradingView\TradingView.exe"
 if exist "%PROGRAMFILES(x86)%\TradingView\TradingView.exe" set "TV_EXE=%PROGRAMFILES(x86)%\TradingView\TradingView.exe"
 
-REM Check MSIX / Windows Store installs
+REM Resolve Microsoft Store package via Get-AppxPackage (works with ACL-restricted WindowsApps)
 if "%TV_EXE%"=="" (
-    for /f "tokens=*" %%i in ('dir /s /b "%PROGRAMFILES%\WindowsApps\TradingView*\TradingView.exe" 2^>nul') do set "TV_EXE=%%i"
+    for /f "delims=" %%i in ('powershell -NoProfile -Command "(Get-AppxPackage -Name 'TradingView.Desktop' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InstallLocation) + '\TradingView.exe'"') do (
+        if exist "%%i" set "TV_EXE=%%i"
+    )
 )
+
+REM Last resort: PATH lookup
 if "%TV_EXE%"=="" (
     for /f "tokens=*" %%i in ('where TradingView.exe 2^>nul') do set "TV_EXE=%%i"
 )
