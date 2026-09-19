@@ -177,6 +177,7 @@ tv tab list/new/close/switch
 tv replay start/step/stop/status/autoplay/trade
 tv stream quote/bars/values/lines/labels/tables/all
 tv ui click/keyboard/hover/scroll/find/eval/type/panel/fullscreen/mouse
+tv copilot status/ask/read/history/new/cancel/panel
 tv screenshot / discover / ui-state / range / scroll
 ```
 
@@ -215,7 +216,7 @@ Claude reads [`CLAUDE.md`](CLAUDE.md) automatically when working in this project
 | "Draw a level at 24500" | `draw_shape` (horizontal_line) |
 | "Take a screenshot" | `capture_screenshot` |
 
-## Tool Reference (78 MCP tools)
+## Tool Reference (91 MCP tools)
 
 ### Chart Reading
 
@@ -294,6 +295,42 @@ Read `line.new()`, `label.new()`, `table.new()`, `box.new()` output from any vis
 | `replay_trade` | Buy/sell/close positions |
 | `replay_status` | Check position, P&L, date |
 | `replay_stop` | Return to realtime |
+
+### AI Copilot (TradingView built-in agent)
+
+Ask TradingView's own Copilot about the chart. It runs TradingView-side tools this MCP does not have
+(SMC structure, Fibonacci, moving averages, ATR, multi-timeframe, technical ratings), so it can answer
+questions no amount of OHLCV reading would.
+
+| Tool | What it does |
+|------|-------------|
+| `copilot_ask` | Ask about the CURRENT chart and return the answer |
+| `copilot_status` | Panel state, chart symbol, remaining monthly usage %, generating flag, selector health |
+| `copilot_read` | Read the newest answer already on screen |
+| `copilot_history` | Read the current conversation |
+| `copilot_new_chat` / `copilot_cancel` / `copilot_panel` | Reset context, stop generation, open/close the panel |
+
+Requires the AI Copilot panel to be open on the chart (`copilot_panel {action:"open"}`).
+
+`copilot_status` reports `selectors_ok` so a TradingView update surfaces as a visible false rather than a
+silent empty answer. Note `selectors_ok.new_chat` is state-dependent, not health: TradingView only renders
+the create-chat button while a conversation exists, so false on an empty chat is normal. `input` and `send`
+are the fields that indicate real breakage.
+
+**Three things that surprise callers — all measured, not assumed:**
+
+- **It draws on your live chart.** One support/resistance question added 8 horizontal lines. Every
+  `copilot_ask` reports `shapes_before` / `shapes_after` / `shapes_added`; pass `no_draw: true` to ask it
+  not to (verified effective, and the modified prompt is echoed back as `prompt_sent`).
+- **It is slow, and silent while thinking.** Deep analysis took 47-81s, of which the first 38-68s showed
+  an assistant message with ZERO text while Copilot ran its own tools. Completion therefore requires both
+  stable text AND the stop control being gone — waiting on stable text alone returns an empty string that
+  reads exactly like "Copilot answered nothing".
+- **It answers about whatever the chart shows right now.** Set the symbol first. `asked_symbol` and
+  `answered_symbol` are both reported and `symbol_changed` flags the case where something moved the chart
+  mid-answer (a scheduled data-refresh job doing this is how the behaviour was found).
+
+Consumes a monthly Copilot quota; `usage_remain_pct` is reported before and after each ask.
 
 ### Drawing, Alerts, UI Automation
 

@@ -68,6 +68,21 @@ Use `study_filter` parameter to target a specific indicator by name substring (e
 - `draw_remove_one` → remove by ID
 - `draw_clear` → remove all
 
+### "Ask TradingView's own AI about this chart"
+- `copilot_ask` → Copilot has TradingView-side tools this MCP does not (SMC structure, Fibonacci,
+  moving averages, ATR, multi-timeframe, technical ratings). Use it when the question needs those,
+  not when `data_get_study_values` or `data_get_ohlcv` already answers it — an ask costs monthly quota
+  and 15-80 seconds.
+- **Set the symbol/timeframe FIRST.** Copilot answers about whatever the chart shows at send time.
+  Check `symbol_changed` in the result: something else (e.g. a scheduled data-refresh job) can move the
+  chart mid-answer, and then the answer is about a different instrument.
+- **It writes to the chart.** One S/R question added 8 horizontal lines. Check `shapes_added`; pass
+  `no_draw: true` when you only want the text.
+- `complete: false` means the wait TIMED OUT, not that Copilot finished. The answer may be partial —
+  poll `copilot_read` rather than treating it as final.
+- `copilot_status` / `copilot_read` / `copilot_history` cost no quota. Prefer them for state checks.
+- `copilot_new_chat` before an unrelated question, so prior context does not leak into the answer.
+
 ### "Manage alerts"
 - `alert_create` → set price alert (condition: "crossing", "greater_than", "less_than")
 - `alert_list` → view active alerts
