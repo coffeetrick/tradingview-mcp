@@ -15,6 +15,7 @@ import { registerHotlistTools } from './tools/hotlist.js';
 import { registerUiTools } from './tools/ui.js';
 import { registerPaneTools } from './tools/pane.js';
 import { registerTabTools } from './tools/tab.js';
+import { registerCopilotTools } from './tools/copilot.js';
 
 const server = new McpServer(
   {
@@ -60,6 +61,7 @@ Alerts: alert_create, alert_list, alert_delete
 Launch: tv_launch → auto-detect and start TradingView with CDP on any platform
 Panes: pane_list, pane_set_layout (s, 2h, 2v, 4, 6, 8), pane_focus, pane_set_symbol
 Tabs: tab_list, tab_new, tab_close, tab_switch
+AI Copilot (TradingView built-in agent, has TV-side tools this MCP does not): copilot_ask (asks about the CURRENT chart; set symbol/timeframe first; can take 60-120s; consumes monthly quota; may DRAW on the chart - check shapes_added, or pass no_draw), copilot_status, copilot_read, copilot_history, copilot_new_chat, copilot_cancel, copilot_panel
 
 CONTEXT MANAGEMENT:
 - ALWAYS use summary=true on data_get_ohlcv
@@ -86,6 +88,7 @@ registerHotlistTools(server);
 registerUiTools(server);
 registerPaneTools(server);
 registerTabTools(server);
+registerCopilotTools(server);
 
 // Startup notice (stderr so it doesn't interfere with MCP stdio protocol)
 process.stderr.write('⚠  tradingview-mcp  |  Unofficial tool. Not affiliated with TradingView Inc. or Anthropic.\n');
